@@ -1,0 +1,17 @@
+{
+  "name": "sargam-chitram-thalam",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Sargam Chitram Thalam arts festival portal with Chess Number student identity and event registrations",
+  "scripts": {
+    "dev": "node server.mjs",
+    "start": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "dependencies": {
+    "@e965/xlsx": "^0.20.3"
+  }
+}

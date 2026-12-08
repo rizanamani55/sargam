@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#02060E"><meta name="description" content="Sargam Chitram Thalam — a celebration of art, rhythm and expression.">
+  <title>Sargam Chitram Thalam — Arts Festival</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#home"><span class="brand-symbol">✳</span><span class="brand-name">Sargam<span>Chitram Thalam</span></span></a>
+    <nav id="mainNav" class="main-nav" aria-label="Main navigation">
+      <a href="#home" data-route="home">Home</a>
+      <a href="#events" data-route="events">Events</a>
+      <a href="#results" data-route="results">Results</a>
+      <a href="#leaderboard" data-route="leaderboard">Leaderboard</a>
+      <a href="/live" data-route="live" class="nav-live-link"><span class="live-dot-nav"></span>LIVE</a>
+    </nav>
+    <div class="top-actions">
+      <span class="preview-pill"><i></i> LIVE DATA</span>
+      <a class="button button-dark button-small" href="#login">Student sign in <span>↗</span></a>
+      <button id="menuToggle" class="menu-toggle" aria-label="Open navigation">☰</button>
+    </div>
+  </header>
+  <main id="app" tabindex="-1"></main>
+  <footer class="footer">
+    <a class="brand brand-footer" href="#home"><span class="brand-symbol">✳</span><span class="brand-name">Sargam<span>Chitram Thalam</span></span></a>
+    <div class="footer-note">A celebration of art, rhythm and expression.<br><span>College arts festival · 2026</span></div>
+    <div class="footer-links"><a href="#events">Explore events</a><a href="/live" data-route="live">Live dashboard</a><a href="#leaderboard">Leaderboard</a><a href="#login">Student portal</a></div>
+    <small>© 2026 Sargam Chitram Thalam</small>
+  </footer>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
