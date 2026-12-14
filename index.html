@@ -4,13 +4,14 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#02060E"><meta name="description" content="Sargam Chitram Thalam — a celebration of art, rhythm and expression.">
   <title>Sargam Chitram Thalam — Arts Festival</title>
+  <link rel="icon" type="image/png" href="/main%20arts%20fest%20logo.png">
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="#home"><span class="brand-symbol">✳</span><span class="brand-name">Sargam<span>Chitram Thalam</span></span></a>
+    <a class="brand" href="#home"><img src="/main%20arts%20fest%20logo.png" alt="Sargam Chitram Thalam logo" class="brand-logo-img"><span class="brand-name">Sargam<span>Chitram Thalam</span></span></a>
     <nav id="mainNav" class="main-nav" aria-label="Main navigation">
       <a href="#home" data-route="home">Home</a>
       <a href="#events" data-route="events">Events</a>
@@ -26,10 +27,21 @@
   </header>
   <main id="app" tabindex="-1"></main>
   <footer class="footer">
-    <a class="brand brand-footer" href="#home"><span class="brand-symbol">✳</span><span class="brand-name">Sargam<span>Chitram Thalam</span></span></a>
-    <div class="footer-note">A celebration of art, rhythm and expression.<br><span>College arts festival · 2026</span></div>
+    <a class="brand brand-footer" href="#home"><img src="/main%20arts%20fest%20logo.png" alt="Sargam Chitram Thalam logo" class="brand-logo-img"><span class="brand-name">Sargam<span>Chitram Thalam</span></span></a>
+    <div class="footer-note">A celebration of art, rhythm and expression.<br><span>Sree Chitra Thirunal College of Engineering · SCT Students Union 2026–27</span></div>
     <div class="footer-links"><a href="#events">Explore events</a><a href="/live" data-route="live">Live dashboard</a><a href="#leaderboard">Leaderboard</a><a href="#login">Student portal</a></div>
     <small>© 2026 Sargam Chitram Thalam</small>
+    <div class="footer-crests" aria-label="Festival and institutional emblems">
+      <div class="footer-crest-group">
+        <img src="/college%20logo.png" alt="Sree Chitra Thirunal College of Engineering" class="logo-ivory footer-college-logo">
+        <span class="crest-divider" aria-hidden="true"></span>
+        <img src="/union%20logo.png" alt="SCT Students Union 2026-27" class="logo-union footer-union-logo">
+      </div>
+      <div class="footer-crest-group">
+        <img src="/kalolstav%20logo.png" alt="College Union Kalolsavam 2027" class="logo-ivory footer-kalolstav-logo">
+        <img src="/main%20arts%20fest%20logo.png" alt="Sargam Chitram Thalam" class="logo-fest footer-fest-logo">
+      </div>
+    </div>
   </footer>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="/app.js"></script>

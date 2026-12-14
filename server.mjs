@@ -752,6 +752,7 @@ const mime = {
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.svg': 'image/svg+xml',
+  '.png': 'image/png',
   '.json': 'application/json; charset=utf-8',
 };
 
@@ -2635,7 +2636,18 @@ function sendFile(res, reqPath, method) {
     reqPath === '/' || reqPath === '/live' || reqPath === '/live/'
       ? 'index.html'
       : decodeURIComponent(reqPath.slice(1));
-  if (!['index.html', 'styles.css', 'app.js', 'seed.json'].includes(requested)) {
+  if (
+    ![
+      'index.html',
+      'styles.css',
+      'app.js',
+      'seed.json',
+      'main arts fest logo.png',
+      'union logo.png',
+      'college logo.png',
+      'kalolstav logo.png',
+    ].includes(requested)
+  ) {
     res.writeHead(404);
     return res.end('Not found');
   }

@@ -1,3 +1,23 @@
+const LOGO_URLS = {
+  fest: '/main%20arts%20fest%20logo.png',
+  union: '/union%20logo.png',
+  college: '/college%20logo.png',
+  kalolstav: '/kalolstav%20logo.png',
+};
+
+function renderAuthAsideCrests() {
+  return `<div class="aside-brand-strip">
+    <div class="aside-crest-row">
+      <img src="${LOGO_URLS.fest}" alt="Sargam Chitram Thalam" class="logo-fest aside-fest-logo">
+      <img src="${LOGO_URLS.kalolstav}" alt="College Union Kalolsavam 2027" class="logo-ivory aside-kalolstav-logo">
+    </div>
+    <div class="aside-org-row">
+      <img src="${LOGO_URLS.college}" alt="Sree Chitra Thirunal College of Engineering" class="logo-ivory aside-college-logo">
+      <img src="${LOGO_URLS.union}" alt="SCT Students Union 2026-27" class="logo-union aside-union-logo">
+    </div>
+  </div>`;
+}
+
 const state = {
   events: [],
   depts: [],
@@ -755,7 +775,15 @@ function home() {
 
   return `<section class="hero">
     <div class="hero-copy">
+      <div class="hero-org-strip" aria-label="Hosted by SCTCE and SCT Students Union">
+        <img src="${LOGO_URLS.college}" alt="Sree Chitra Thirunal College of Engineering" class="logo-ivory hero-college-logo">
+        <span class="crest-divider" aria-hidden="true"></span>
+        <img src="${LOGO_URLS.union}" alt="SCT Students Union 2026-27" class="logo-union hero-union-logo">
+      </div>
       <div class="eyebrow">AN ARTS FESTIVAL · 2026</div>
+      <div class="hero-kalolstav-wrap">
+        <img src="${LOGO_URLS.kalolstav}" alt="College Union Kalolsavam 2027" class="logo-ivory hero-kalolstav-logo">
+      </div>
       <h1>Where art finds<br>its <em>rhythm.</em></h1>
       <p>Five days of music, movement and imagination. Come share what you make — and discover what others create.</p>
       <div class="hero-cta">
@@ -764,12 +792,12 @@ function home() {
       </div>
       <div class="hero-meta">
         <div><strong>28 NOV — 02 DEC</strong>Five days of expression</div>
-        <div><strong>COLLEGE CAMPUS</strong>Across the arts district</div>
+        <div><strong>SCTCE CAMPUS</strong>Pappanamcode, Trivandrum</div>
       </div>
     </div>
     <div class="hero-art">
       <div class="hero-stamp">ARTS<br>FESTIVAL<br>2026</div>
-      <div class="art-halo"><span class="art-flower">✳</span></div>
+      <div class="art-halo"><img src="${LOGO_URLS.fest}" alt="Sargam Chitram Thalam official logo" class="art-flower hero-fest-emblem"></div>
       <span class="art-caption">SARGAM · CHITRAM · THALAM</span>
     </div>
   </section>
@@ -1361,6 +1389,13 @@ function liveDashboardPage() {
     <section class="arena-hero">
       <div class="arena-top-bar">
         <div>
+          <div class="inline-actions arena-brand-lockup" style="margin-bottom:10px">
+            <img src="${LOGO_URLS.fest}" alt="Sargam Chitram Thalam" class="logo-fest arena-fest-logo">
+            <img src="${LOGO_URLS.kalolstav}" alt="College Union Kalolsavam 2027" class="logo-ivory arena-kalolstav-logo">
+            <span class="crest-divider" aria-hidden="true"></span>
+            <img src="${LOGO_URLS.union}" alt="SCT Students Union 2026-27" class="logo-union arena-union-logo">
+            <img src="${LOGO_URLS.college}" alt="Sree Chitra Thirunal College of Engineering" class="logo-ivory arena-college-logo">
+          </div>
           <div class="inline-actions" style="margin-bottom:8px">
             <span class="live-now-badge"><i></i> LIVE NOW</span>
             <span class="section-kicker" style="margin:0">SARGAM CHITHRAM THALAM · COMPETITION ARENA</span>
@@ -1541,6 +1576,7 @@ function loginPage() {
       ${backNavBar('Back', '#home')}
       <div class="login-card">
       <div class="login-aside">
+        ${renderAuthAsideCrests()}
         <div class="eyebrow">SARGAM CHITRAM THALAM</div>
         <h2>Your festival,<br>your moment.</h2>
         <p>Sign in to view your assigned Chess Number, register individually, or build a team with your classmates.</p>
@@ -1569,6 +1605,7 @@ function adminLoginPage() {
       ${backNavBar('Back', '#home')}
       <div class="login-card">
       <div class="login-aside">
+        ${renderAuthAsideCrests()}
         <div class="eyebrow">FESTIVAL OPERATIONS</div>
         <h2>Behind every<br>great stage.</h2>
         <p>Secure access for the festival coordination team.</p>
