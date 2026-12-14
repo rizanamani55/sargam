@@ -5,15 +5,18 @@ const LOGO_URLS = {
   kalolstav: '/kalolstav%20logo.png',
 };
 
-function renderAuthAsideCrests() {
-  return `<div class="aside-brand-strip">
-    <div class="aside-crest-row">
-      <img src="${LOGO_URLS.fest}" alt="Sargam Chitram Thalam" class="logo-fest aside-fest-logo">
-      <img src="${LOGO_URLS.kalolstav}" alt="College Union Kalolsavam 2027" class="logo-ivory aside-kalolstav-logo">
+function renderAuthAside(captionText) {
+  return `<div class="login-aside">
+    <div class="aside-main-wrap">
+      <img src="${LOGO_URLS.fest}" alt="Sargam Chitram Thalam official logo" class="logo-fest aside-fest-logo">
+      <p class="aside-signin-note">${esc(captionText)}</p>
     </div>
-    <div class="aside-org-row">
-      <img src="${LOGO_URLS.college}" alt="Sree Chitra Thirunal College of Engineering" class="logo-ivory aside-college-logo">
-      <img src="${LOGO_URLS.union}" alt="SCT Students Union 2026-27" class="logo-union aside-union-logo">
+    <div class="aside-trio-row" aria-label="Festival and institutional emblems">
+      <img src="${LOGO_URLS.college}" alt="Sree Chitra Thirunal College of Engineering" class="logo-ivory aside-trio-logo">
+      <span class="crest-divider" aria-hidden="true"></span>
+      <img src="${LOGO_URLS.union}" alt="SCT Students Union 2026-27" class="logo-union aside-trio-logo aside-trio-union">
+      <span class="crest-divider" aria-hidden="true"></span>
+      <img src="${LOGO_URLS.kalolstav}" alt="College Union Kalolsavam 2027" class="logo-ivory aside-trio-logo">
     </div>
   </div>`;
 }
@@ -1576,12 +1579,7 @@ function loginPage() {
     <div style="width:100%;max-width:740px">
       ${backNavBar('Back', '#home')}
       <div class="login-card">
-      <div class="login-aside">
-        ${renderAuthAsideCrests()}
-        <div class="eyebrow">SARGAM CHITRAM THALAM</div>
-        <h2>Your festival,<br>your moment.</h2>
-        <p>Sign in to view your assigned Chess Number, register individually, or build a team with your classmates.</p>
-      </div>
+      ${renderAuthAside('Sign in to view your assigned Chess Number, register individually, or build a team with your classmates.')}
       <form class="login-form" id="loginForm">
         <div class="section-kicker">STUDENT PORTAL</div>
         <h2>Welcome to the festival.</h2>
@@ -1605,12 +1603,7 @@ function adminLoginPage() {
     <div style="width:100%;max-width:740px">
       ${backNavBar('Back', '#home')}
       <div class="login-card">
-      <div class="login-aside">
-        ${renderAuthAsideCrests()}
-        <div class="eyebrow">FESTIVAL OPERATIONS</div>
-        <h2>Behind every<br>great stage.</h2>
-        <p>Secure access for the festival coordination team.</p>
-      </div>
+      ${renderAuthAside('Secure access for the festival coordination team.')}
       <form class="login-form" id="adminLoginForm">
         <div class="section-kicker">ADMINISTRATOR PORTAL</div>
         <h2>Sign in to manage.</h2>
