@@ -993,6 +993,7 @@ const mime = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
+  '.mp3': 'audio/mpeg',
   '.json': 'application/json; charset=utf-8',
 };
 
@@ -2941,6 +2942,7 @@ async function sendFile(res, reqPath, method) {
       'college logo.png',
       'kalolstav logo.png',
       'heritage-art.jpg',
+      'reveal.mp3',
     ].includes(requested)
   ) {
     res.writeHead(404);

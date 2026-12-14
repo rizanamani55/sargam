@@ -105,14 +105,64 @@ const state = {
     })(),
     recentActivity: [],
     fullscreen: false,
+    deptOnly: false,
     drawerOpen: false,
     stream: null,
     fallbackTimer: null,
     popupQueue: [],
     activePopup: null,
     enqueuedAnnIds: new Set(),
+    knownAnnVersions: null,
+    enqueuedResultKeys: new Set(),
   },
 };
+
+let revealAudioEl = null;
+let revealAudioUnlocked = false;
+
+function getRevealAudio() {
+  if (!revealAudioEl) {
+    revealAudioEl = new Audio('/reveal.mp3');
+    revealAudioEl.preload = 'auto';
+  }
+  return revealAudioEl;
+}
+
+function unlockRevealAudio() {
+  if (revealAudioUnlocked) return;
+  const audio = getRevealAudio();
+  revealAudioUnlocked = true;
+  try {
+    const prevMuted = audio.muted;
+    audio.muted = true;
+    const p = audio.play();
+    if (p && typeof p.then === 'function') {
+      p.then(() => {
+        audio.pause();
+        audio.currentTime = 0;
+        audio.muted = prevMuted;
+      }).catch(() => {
+        audio.muted = prevMuted;
+        revealAudioUnlocked = false;
+      });
+    }
+  } catch {
+    revealAudioUnlocked = false;
+  }
+}
+
+document.addEventListener('pointerdown', unlockRevealAudio, { capture: true, passive: true });
+document.addEventListener('keydown', unlockRevealAudio, { capture: true, passive: true });
+
+function playRevealSound() {
+  try {
+    const audio = getRevealAudio();
+    audio.muted = false;
+    audio.currentTime = 0;
+    const p = audio.play();
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+  } catch {}
+}
 
 function generateClientId() {
   if (typeof globalThis.crypto?.randomUUID === 'function') return globalThis.crypto.randomUUID();
@@ -336,17 +386,18 @@ function dismissActivePopup(manual = false) {
   stopActiveAnnouncementTimers();
 
   const itemId = cur.item.id;
+  const isResult = cur.item.popKind === 'result';
   state.live.sessionDismissedIds.add(itemId);
-  if (manual) {
+  if (manual && !isResult) {
     persistAnnouncementState(itemId, true);
   }
 
-  const popupEl = document.querySelector(`#liveAnnounceHost .announce-popup[data-announce-id="${itemId}"]`);
+  const popupEl = document.querySelector(`#liveAnnounceHost .announce-popup[data-announce-id="${CSS.escape(String(itemId))}"]`);
   const finish = () => {
     state.live.activePopup = null;
     const host = document.getElementById('liveAnnounceHost');
     if (host) host.innerHTML = '';
-    if (getCurrentRoute().route === 'live') {
+    if (getCurrentRoute().route !== 'admin') {
       advanceAnnouncementQueue();
     }
     const bellBtn = document.getElementById('openAnnounceDrawerBtn');
@@ -393,7 +444,8 @@ function pauseActivePopupTimers() {
 }
 
 function advanceAnnouncementQueue() {
-  if (getCurrentRoute().route !== 'live') {
+  const curRoute = getCurrentRoute().route;
+  if (curRoute === 'admin') {
     clearLivePopupPresentation();
     return;
   }
@@ -403,6 +455,13 @@ function advanceAnnouncementQueue() {
   while (state.live.popupQueue.length) {
     const candidate = state.live.popupQueue.shift();
     if (!candidate) continue;
+    if (curRoute !== 'live' && !candidate.freshPublish) {
+      if (candidate.popKind !== 'result') {
+        // Defer non-fresh unread announcements until user opens /live
+        state.live.enqueuedAnnIds.delete(candidate.id);
+      }
+      continue;
+    }
     if (state.live.dismissedIds.has(candidate.id) || state.live.sessionDismissedIds.has(candidate.id)) continue;
     next = candidate;
     break;
@@ -419,49 +478,111 @@ function advanceAnnouncementQueue() {
   };
 
   const host = getOrCreateAnnounceHost();
-  const isImg =
-    next.attachmentUrl &&
-    (/\.(png|jpe?g|gif|webp|svg)(\?.*)?$/i.test(next.attachmentUrl) || next.attachmentUrl.startsWith('data:image/'));
 
-  host.innerHTML = `<div class="announce-popup priority-${esc(next.priority || 'general')}" data-announce-id="${esc(next.id)}" role="status" aria-live="polite">
-    <div class="announce-popup-head">
-      <span class="priority-badge ${esc(next.priority || 'general')}">${esc((next.priority || 'general').toUpperCase())}</span>
-      <button type="button" class="button-text" data-dismiss-popup="${esc(next.id)}" aria-label="Dismiss announcement" style="padding:2px 6px;font-size:14px">✕</button>
-    </div>
-    <h4>${esc(next.title)}</h4>
-    <p>${esc(next.content)}</p>
-    ${
-      next.attachmentUrl
-        ? isImg
-          ? `<img class="announce-img" src="${esc(next.attachmentUrl)}" alt="${esc(next.title)}" loading="lazy">`
-          : `<a class="text-link" href="${esc(next.attachmentUrl)}" target="_blank" rel="noopener noreferrer">Open attachment ↗</a>`
-        : ''
-    }
-    <div class="announce-popup-foot">
-      <span>${esc(formatDateTimeShort(next.publishedAt || next.createdAt))}</span>
-      <button type="button" class="button-text" data-read-popup="${esc(next.id)}">${state.live.readIds.has(next.id) ? 'Read ✓' : 'Mark read'}</button>
-    </div>
-    <div class="announce-timer-bar" aria-hidden="true"><i style="width:100%"></i></div>
-  </div>`;
+  if (next.popKind === 'result') {
+    const res = next.result || {};
+    const placements = (res.placements || []).slice().sort((a, b) => Number(a.position) - Number(b.position));
+    const winnerRows = placements.slice(0, 4).map((p) => {
+      const who =
+        p.registrationKind === 'team'
+          ? `${p.teamName || 'Team'}`
+          : `${p.studentName || 'Student'}${p.chessNumber ? ` (#${p.chessNumber})` : ''}`;
+      const dept = p.department || (Array.isArray(p.departments) ? p.departments.join('/') : '') || '';
+      return `<div class="result-popup-row">
+        <span class="result-popup-pos">${esc(p.label || `${p.position}`)}</span>
+        <span class="result-popup-who">${esc(who)}${dept ? ` <small>· ${esc(dept)}</small>` : ''}</span>
+        <strong class="result-popup-pts">+${Number(p.points || 0)}</strong>
+      </div>`;
+    }).join('');
+    const allocs = (res.departmentAllocations || [])
+      .map((a) => `${esc(a.department)} +${a.points}`)
+      .join(' · ');
 
+    host.innerHTML = `<div class="announce-popup priority-result" data-announce-id="${esc(next.id)}" role="status" aria-live="polite">
+      <div class="announce-popup-head">
+        <div class="inline-actions" style="gap:6px">
+          <span class="priority-badge result">🏆 RESULT PUBLISHED</span>
+          <span class="priority-badge">${esc((res.eventType || 'Event').toUpperCase())}</span>
+        </div>
+        <button type="button" class="button-text" data-dismiss-popup="${esc(next.id)}" aria-label="Dismiss result notification" style="padding:2px 6px;font-size:14px">✕</button>
+      </div>
+      <h4>${esc(res.event || 'Event Results')}</h4>
+      ${winnerRows ? `<div class="result-popup-winners">${winnerRows}</div>` : '<p>Results have been officially published.</p>'}
+      ${allocs ? `<p class="result-popup-allocs">${allocs}</p>` : ''}
+      <div class="announce-popup-foot">
+        <span>${esc(formatDateTimeShort(res.publishedAt))}</span>
+        <a class="text-link" href="/live" data-route="live">Live Standings →</a>
+      </div>
+      <div class="announce-timer-bar" aria-hidden="true"><i style="width:100%"></i></div>
+    </div>`;
+  } else {
+    const isImg =
+      next.attachmentUrl &&
+      (/\.(png|jpe?g|gif|webp|svg)(\?.*)?$/i.test(next.attachmentUrl) || next.attachmentUrl.startsWith('data:image/'));
+
+    host.innerHTML = `<div class="announce-popup priority-${esc(next.priority || 'general')}" data-announce-id="${esc(next.id)}" role="status" aria-live="polite">
+      <div class="announce-popup-head">
+        <span class="priority-badge ${esc(next.priority || 'general')}">${esc((next.priority || 'general').toUpperCase())}</span>
+        <button type="button" class="button-text" data-dismiss-popup="${esc(next.id)}" aria-label="Dismiss announcement" style="padding:2px 6px;font-size:14px">✕</button>
+      </div>
+      <h4>${esc(next.title)}</h4>
+      <p>${esc(next.content)}</p>
+      ${
+        next.attachmentUrl
+          ? isImg
+            ? `<img class="announce-img" src="${esc(next.attachmentUrl)}" alt="${esc(next.title)}" loading="lazy">`
+            : `<a class="text-link" href="${esc(next.attachmentUrl)}" target="_blank" rel="noopener noreferrer">Open attachment ↗</a>`
+          : ''
+      }
+      <div class="announce-popup-foot">
+        <span>${esc(formatDateTimeShort(next.publishedAt || next.createdAt))}</span>
+        <button type="button" class="button-text" data-read-popup="${esc(next.id)}">${state.live.readIds.has(next.id) ? 'Read ✓' : 'Mark read'}</button>
+      </div>
+      <div class="announce-timer-bar" aria-hidden="true"><i style="width:100%"></i></div>
+    </div>`;
+  }
+
+  playRevealSound();
   startActivePopupTimers();
 }
 
-function enqueueLiveAnnouncements(announcements, prioritizeNewId = null) {
+function enqueueLiveAnnouncements(announcements, prioritizeNewId = null, newlyPublishedIds = new Set()) {
+  const curRoute = getCurrentRoute().route;
+  if (curRoute === 'admin') return;
   for (const a of announcements || []) {
-    if (!a || state.live.dismissedIds.has(a.id) || state.live.sessionDismissedIds.has(a.id)) continue;
+    if (!a) continue;
+    const isFresh = a.id === prioritizeNewId || newlyPublishedIds.has(a.id);
+    if (curRoute !== 'live' && !isFresh) continue;
+    if (state.live.dismissedIds.has(a.id) || state.live.sessionDismissedIds.has(a.id)) continue;
     if (state.live.activePopup?.item?.id === a.id) continue;
-    if (state.live.enqueuedAnnIds.has(a.id) && a.id !== prioritizeNewId) continue;
+    if (state.live.enqueuedAnnIds.has(a.id) && !isFresh) continue;
     state.live.enqueuedAnnIds.add(a.id);
-    if (a.id === prioritizeNewId) {
-      state.live.popupQueue.unshift(a);
+    const entry = { ...a, popKind: 'announcement', freshPublish: isFresh };
+    if (isFresh) {
+      state.live.popupQueue.unshift(entry);
     } else {
-      state.live.popupQueue.push(a);
+      state.live.popupQueue.push(entry);
     }
   }
-  if (getCurrentRoute().route === 'live') {
-    advanceAnnouncementQueue();
+  advanceAnnouncementQueue();
+}
+
+function enqueueLiveResults(resultsList = []) {
+  if (getCurrentRoute().route === 'admin') return;
+  for (const r of resultsList) {
+    if (!r) continue;
+    const resKey = `res:${r.eventId || r.id}:${r.publishedAt || ''}`;
+    if (state.live.sessionDismissedIds.has(resKey) || state.live.enqueuedResultKeys.has(resKey)) continue;
+    if (state.live.activePopup?.item?.id === resKey) continue;
+    state.live.enqueuedResultKeys.add(resKey);
+    state.live.popupQueue.unshift({
+      id: resKey,
+      popKind: 'result',
+      freshPublish: true,
+      result: r,
+    });
   }
+  advanceAnnouncementQueue();
 }
 
 async function persistAnnouncementState(id, dismissed = false) {
@@ -480,13 +601,29 @@ async function fetchLiveDashboard(redrawIfOnLive = true, highlightNew = false, m
   try {
     const payload = await api('/api/live');
     const prevKnown = state.live.knownResultIds;
+    const prevResVersions = state.live.knownResultVersions;
     const nextResultIds = new Set((payload.results || []).map((r) => String(r.eventId || r.id)));
-    if (highlightNew && prevKnown instanceof Set) {
-      for (const id of nextResultIds) {
-        if (!prevKnown.has(id)) state.live.newResultIds.add(id);
+    const nextResVersions = new Map(
+      (payload.results || []).map((r) => [String(r.eventId || r.id), String(r.publishedAt || r.id)])
+    );
+    const freshResultsToPop = [];
+    if (prevKnown instanceof Set) {
+      for (const r of payload.results || []) {
+        const key = String(r.eventId || r.id);
+        const ver = String(r.publishedAt || r.id);
+        const isNew = !prevKnown.has(key);
+        const isUpdated =
+          meta.type === 'results_updated' &&
+          ((meta.eventId && String(meta.eventId) === String(r.eventId)) ||
+            (prevResVersions instanceof Map && prevResVersions.get(key) !== ver));
+        if (isNew || isUpdated) {
+          if (highlightNew || isNew) state.live.newResultIds.add(key);
+          freshResultsToPop.push(r);
+        }
       }
     }
     state.live.knownResultIds = nextResultIds;
+    state.live.knownResultVersions = nextResVersions;
 
     const animSet = new Set();
     const shiftMap = new Map();
@@ -527,15 +664,35 @@ async function fetchLiveDashboard(redrawIfOnLive = true, highlightNew = false, m
       state.live.dismissedIds = new Set(payload.dismissedAnnouncementIds || []);
     }
 
+    const prevAnnVersions = state.live.knownAnnVersions;
+    const nextAnnVersions = new Map(
+      (state.live.announcements || []).map((a) => [a.id, String(a.publishedAt || a.createdAt || a.id)])
+    );
+    const newlyPublishedAnnIds = new Set();
+    if (prevAnnVersions instanceof Map) {
+      for (const a of state.live.announcements || []) {
+        if (!prevAnnVersions.has(a.id) || prevAnnVersions.get(a.id) !== String(a.publishedAt || a.createdAt || a.id)) {
+          newlyPublishedAnnIds.add(a.id);
+          state.live.sessionDismissedIds.delete(a.id);
+          state.live.enqueuedAnnIds.delete(a.id);
+        }
+      }
+    }
+    state.live.knownAnnVersions = nextAnnVersions;
+
     if (meta.type === 'announcement_published' && meta.announcementId) {
       state.live.sessionDismissedIds.delete(meta.announcementId);
       state.live.enqueuedAnnIds.delete(meta.announcementId);
+      newlyPublishedAnnIds.add(meta.announcementId);
     }
     if (meta.type === 'announcement_deleted' && meta.announcementId) {
       state.live.popupQueue = state.live.popupQueue.filter((a) => a.id !== meta.announcementId);
       if (state.live.activePopup?.item?.id === meta.announcementId) dismissActivePopup(false);
     }
-    enqueueLiveAnnouncements(state.live.announcements, meta.announcementId || null);
+    if (freshResultsToPop.length) {
+      enqueueLiveResults(freshResultsToPop);
+    }
+    enqueueLiveAnnouncements(state.live.announcements, meta.announcementId || null, newlyPublishedAnnIds);
 
     if (redrawIfOnLive) render();
   } catch (err) {
@@ -1491,7 +1648,8 @@ function liveDashboardPage() {
   const deptSearch = (state.live.deptSearch || '').trim().toLowerCase();
   const metricFilter = state.live.metricFilter || 'all';
   const sortBy = state.live.sortBy || 'total';
-  const viewMode = state.live.viewMode || 'standings';
+  const deptOnly = Boolean(state.live.deptOnly);
+  const viewMode = deptOnly ? 'standings' : state.live.viewMode || 'standings';
 
   let visibleDepts = allDepts.filter((d) => {
     if (filterDept && d.code !== filterDept) return false;
@@ -1540,7 +1698,7 @@ function liveDashboardPage() {
   const unreadCount = getLiveUnreadCount();
   const status = state.live.status || 'connected';
 
-  return `<div class="page-wrap arena-shell ${state.live.fullscreen ? 'live-is-fullscreen' : ''}" id="liveArenaRoot">
+  return `<div class="page-wrap arena-shell ${state.live.fullscreen ? 'live-is-fullscreen' : ''} ${deptOnly ? 'live-dept-only' : ''}" id="liveArenaRoot">
     ${backNavBar('Back', '#home')}
     <section class="arena-hero">
       <div class="arena-top-bar">
@@ -1568,6 +1726,9 @@ function liveDashboardPage() {
             </span>
             <button type="button" class="live-bell-btn" id="openAnnounceDrawerBtn">
               🔔 Announcements ${unreadCount > 0 ? `<span class="unread-badge">${unreadCount}</span>` : ''}
+            </button>
+            <button type="button" class="button ${deptOnly ? 'button-crimson-active' : 'button-secondary'} button-small" id="liveDeptOnlyBtn" aria-pressed="${deptOnly ? 'true' : 'false'}">
+              ${deptOnly ? '⊞ Full Live View' : '🏛 Dept Scores Only'}
             </button>
             <button type="button" class="button button-secondary button-small" id="liveShareBtn">Share URL ↗</button>
             <button type="button" class="button button-secondary button-small" id="liveFullscreenBtn">${state.live.fullscreen ? 'Exit Fullscreen' : '⛶ Fullscreen'}</button>
@@ -1612,8 +1773,8 @@ function liveDashboardPage() {
     <section class="arena-controls" aria-label="Leaderboard Controls">
       <div class="arena-control-row" style="justify-content:space-between">
         <div class="arena-mode-tabs">
-          <button type="button" class="arena-mode-btn ${viewMode === 'standings' ? 'active' : ''}" data-live-view="standings">Standings</button>
-          <button type="button" class="arena-mode-btn ${viewMode === 'recent' ? 'active' : ''}" data-live-view="recent">Recent Scoring Activity (${state.live.recentActivity.length})</button>
+          <button type="button" class="arena-mode-btn ${viewMode === 'standings' ? 'active' : ''}" data-live-view="standings">${deptOnly ? 'Department-Wise Scores Only' : 'Standings'}</button>
+          ${deptOnly ? '' : `<button type="button" class="arena-mode-btn ${viewMode === 'recent' ? 'active' : ''}" data-live-view="recent">Recent Scoring Activity (${state.live.recentActivity.length})</button>`}
         </div>
         <div class="inline-actions">
           <button type="button" class="button button-secondary button-small" id="liveResetFiltersBtn">Reset Filters</button>
@@ -1640,7 +1801,7 @@ function liveDashboardPage() {
       </div>
     </section>
 
-    ${renderDepartmentCompetitionMode(allDepts)}
+    ${deptOnly ? '' : renderDepartmentCompetitionMode(allDepts)}
 
     <div class="live-main-stack">
       ${
@@ -1695,7 +1856,10 @@ function liveDashboardPage() {
             </section>`
       }
 
-      <section>
+      ${
+        deptOnly
+          ? ''
+          : `<section>
         <div class="panel-header" style="margin-bottom:12px">
           <div>
             <div class="section-kicker">FESTIVAL FEED</div>
@@ -1723,7 +1887,8 @@ function liveDashboardPage() {
               : '<div class="empty-state">No published results match the current filters yet.</div>'
           }
         </div>
-      </section>
+      </section>`
+      }
     </div>
     ${renderAnnouncementsDrawer()}
   </div>`;
@@ -2757,10 +2922,12 @@ function render() {
 
   if (route === 'events') filterEvents();
 
-  if (route === 'live') {
+  if (route === 'admin') {
+    clearLivePopupPresentation();
+  } else if (route === 'live') {
     enqueueLiveAnnouncements(state.live.announcements);
   } else {
-    clearLivePopupPresentation();
+    advanceAnnouncementQueue();
   }
 
   const portalHref =
@@ -4279,6 +4446,13 @@ document.addEventListener('click', async (e) => {
   const liveViewBtn = e.target.closest('[data-live-view]');
   if (liveViewBtn) {
     state.live.viewMode = liveViewBtn.dataset.liveView === 'recent' ? 'recent' : 'standings';
+    render();
+    return;
+  }
+
+  if (e.target.closest('#liveDeptOnlyBtn')) {
+    state.live.deptOnly = !state.live.deptOnly;
+    if (state.live.deptOnly) state.live.viewMode = 'standings';
     render();
     return;
   }
