@@ -134,6 +134,19 @@ function prefersReducedMotion() {
 
 let currentSession = { role: 'guest' };
 let revealObserver = null;
+let scrollParallaxRaf = 0;
+let scrollParallaxBound = false;
+
+function cleanupMotionListeners() {
+  if (revealObserver) {
+    revealObserver.disconnect();
+    revealObserver = null;
+  }
+  if (scrollParallaxRaf) {
+    cancelAnimationFrame(scrollParallaxRaf);
+    scrollParallaxRaf = 0;
+  }
+}
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -777,6 +790,15 @@ function home() {
     : '<div class="announce-card"><div class="announce-date">FESTIVAL</div><div><h3>Announcements</h3><p>Updates from the coordination team will appear here.</p></div></div>';
 
   return `<section class="hero">
+    <div class="hero-heritage-layer" aria-hidden="true"></div>
+    <div class="hero-grain-layer" aria-hidden="true"></div>
+    <div class="hero-particles" aria-hidden="true">
+      <span class="hero-mote" style="--mx:14%;--my:24%;--md:21s;--mdelay:-4s"></span>
+      <span class="hero-mote" style="--mx:42%;--my:78%;--md:25s;--mdelay:-11s"></span>
+      <span class="hero-mote" style="--mx:61%;--my:18%;--md:19s;--mdelay:-7s"></span>
+      <span class="hero-mote" style="--mx:84%;--my:64%;--md:24s;--mdelay:-2s"></span>
+      <span class="hero-mote" style="--mx:31%;--my:52%;--md:27s;--mdelay:-15s"></span>
+    </div>
     <div class="hero-copy">
       <div class="hero-org-strip" aria-label="Hosted by SCTCE, SCT Students Union and College Union Kalolsavam">
         <img src="${LOGO_URLS.college}" alt="Sree Chitra Thirunal College of Engineering" class="logo-ivory hero-college-logo">
@@ -785,8 +807,8 @@ function home() {
         <span class="crest-divider" aria-hidden="true"></span>
         <img src="${LOGO_URLS.kalolstav}" alt="College Union Kalolsavam 2027" class="logo-ivory hero-kalolstav-logo">
       </div>
-      <h1>Where art finds<br>its <em>rhythm.</em></h1>
-      <p>Five days of music, movement and imagination. Come share what you make — and discover what others create.</p>
+      <h1><span class="word-mask"><span class="word-reveal" style="--wi:0">Where</span></span> <span class="word-mask"><span class="word-reveal" style="--wi:1">art</span></span> <span class="word-mask"><span class="word-reveal" style="--wi:2">finds</span></span><br><span class="word-mask"><span class="word-reveal" style="--wi:3">its</span></span> <span class="word-mask"><span class="word-reveal" style="--wi:4"><em>rhythm.</em></span></span></h1>
+      <p class="hero-sub-reveal">Five days of music, movement and imagination. Come share what you make — and discover what others create.</p>
       <div class="hero-cta">
         <a class="button" href="#events">Explore events <span>→</span></a>
         <a class="button button-outline" href="${currentSession.role === 'student' ? '#dashboard' : '#login'}">Student portal <span>↗</span></a>
@@ -797,6 +819,7 @@ function home() {
       </div>
     </div>
     <div class="hero-art">
+      <div class="art-orbit-outer" aria-hidden="true"></div>
       <div class="hero-stamp">ARTS<br>FESTIVAL<br>2026</div>
       <div class="art-halo"><img src="${LOGO_URLS.fest}" alt="Sargam Chitram Thalam official logo" class="art-flower hero-fest-emblem"></div>
       <span class="art-caption">SARGAM · CHITRAM · THALAM</span>
@@ -806,7 +829,7 @@ function home() {
   <section class="section">
     <div class="section-head">
       <div><div class="section-kicker">MAKE YOUR MOMENT</div><h2>Find your stage.</h2></div>
-      <a href="#events" class="text-link">All events ↗</a>
+      <a href="#events" class="text-link">All events <span>↗</span></a>
     </div>
     <div class="events-grid">${
       state.events.length
@@ -815,12 +838,13 @@ function home() {
     }</div>
   </section>
   <section class="split-section">
+    <div class="split-heritage-backdrop" aria-hidden="true"></div>
     <div class="split-inner">
       <div>
         <div class="section-kicker">THE FESTIVAL BOARD</div>
         <h2 style="font:500 38px var(--serif);margin:11px 0">Every point tells a story.</h2>
         <p style="font-size:12px;line-height:1.8;color:var(--muted);max-width:360px">Follow the department leaderboard as results are reviewed and published by the festival team.</p>
-        <a href="#leaderboard" class="text-link">See the leaderboard ↗</a>
+        <a href="#leaderboard" class="text-link">See the leaderboard <span>↗</span></a>
         <div style="margin-top:24px">${announcementsMarkup}</div>
       </div>
       <div>${leaderboard()}</div>
@@ -2560,7 +2584,7 @@ function runLeaderboardAnimations(prevPositions) {
       const targetVal = Number(el.dataset.animScore || 0);
       const startVal = Number(state.live.previousDrawScores.get(code) ?? targetVal);
       if (startVal === targetVal) return;
-      const duration = 680;
+      const duration = 600;
       const startTs = performance.now();
       const step = (now) => {
         const progress = Math.min(1, (now - startTs) / duration);
@@ -2627,43 +2651,98 @@ function render() {
   runLeaderboardAnimations(prevRowPositions);
 }
 
-function bindCardEffects(rootEl) {
-  const targets = rootEl.querySelectorAll(
-    '.hero-copy,.hero-art,.section-head,.event-card,.split-inner>div,.page-title,.detail-main,.detail-side,.result-card,.panel,.stat-card,.login-card,.table-wrap'
-  );
-  targets.forEach((el, i) => {
-    el.classList.add('reveal');
-    if (i % 4) el.classList.add(`reveal-delay-${i % 4}`);
-  });
-  if (revealObserver) revealObserver.disconnect();
-  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches && 'IntersectionObserver' in window) {
+function ensureRevealObserver() {
+  if (prefersReducedMotion() || !('IntersectionObserver' in window)) return null;
+  if (!revealObserver) {
     revealObserver = new IntersectionObserver(
-      (entries) =>
+      (entries) => {
         entries.forEach((item) => {
           if (item.isIntersecting) {
             item.target.classList.add('is-visible');
-            revealObserver.unobserve(item.target);
+            revealObserver?.unobserve(item.target);
           }
-        }),
+        });
+      },
       { threshold: 0.08, rootMargin: '0px 0px -24px 0px' }
     );
-    targets.forEach((el) => revealObserver.observe(el));
-  } else {
-    targets.forEach((el) => el.classList.add('is-visible'));
   }
+  return revealObserver;
+}
+
+function updateScrollParallax() {
+  scrollParallaxRaf = 0;
+  if (prefersReducedMotion()) return;
+  const scrollY = window.scrollY || window.pageYOffset || 0;
+  const hero = app.querySelector('.hero');
+  if (hero) {
+    const heroRect = hero.getBoundingClientRect();
+    const progress = Math.max(-0.5, Math.min(1, -heroRect.top / Math.max(1, heroRect.height)));
+    hero.style.setProperty('--hero-scroll-y', `${(progress * 26).toFixed(1)}px`);
+  }
+  const split = app.querySelector('.split-section');
+  if (split) {
+    const rect = split.getBoundingClientRect();
+    const vh = window.innerHeight || 800;
+    const progress = Math.max(-1, Math.min(1, (vh * 0.5 - (rect.top + rect.height * 0.5)) / vh));
+    split.style.setProperty('--split-scroll-y', `${(progress * 28).toFixed(1)}px`);
+  }
+  document.documentElement.style.setProperty('--page-scroll', String(Math.round(scrollY)));
+}
+
+function bindScrollParallax() {
+  if (scrollParallaxBound || prefersReducedMotion()) return;
+  scrollParallaxBound = true;
+  window.addEventListener(
+    'scroll',
+    () => {
+      if (!scrollParallaxRaf) {
+        scrollParallaxRaf = requestAnimationFrame(updateScrollParallax);
+      }
+    },
+    { passive: true }
+  );
+  updateScrollParallax();
+}
+
+function bindCardEffects(rootEl, { resetObserver = false } = {}) {
+  if (resetObserver && revealObserver) {
+    revealObserver.disconnect();
+    revealObserver = null;
+  }
+  const targets = rootEl.querySelectorAll(
+    '.hero-copy,.hero-art,.section-head,.event-card,.split-inner>div,.split-heritage-backdrop,.page-title,.detail-main,.detail-side,.result-card,.panel,.stat-card,.login-card,.table-wrap'
+  );
+  const footer = document.querySelector('footer.footer');
+  const allTargets = footer && rootEl === app ? [...targets, footer] : [...targets];
+  const obs = ensureRevealObserver();
+
+  allTargets.forEach((el, i) => {
+    el.classList.add('reveal');
+    if (el.classList.contains('event-card') || el.classList.contains('result-card')) {
+      const siblingIdx = el.parentElement ? [...el.parentElement.children].indexOf(el) : i;
+      el.style.setProperty('--stagger', `${Math.min(6, Math.max(0, siblingIdx % 6)) * 75}ms`);
+    } else if (i % 4) {
+      el.classList.add(`reveal-delay-${i % 4}`);
+    }
+    if (obs) {
+      obs.observe(el);
+    } else {
+      el.classList.add('is-visible');
+    }
+  });
 
   rootEl.querySelectorAll('.event-card').forEach((card) => {
     if (card.dataset.motionBound) return;
     card.dataset.motionBound = 'true';
     card.addEventListener('pointermove', (ev) => {
-      if (ev.pointerType === 'touch') return;
+      if (ev.pointerType === 'touch' || prefersReducedMotion()) return;
       const r = card.getBoundingClientRect();
       const x = (ev.clientX - r.left) / r.width;
       const y = (ev.clientY - r.top) / r.height;
       card.style.setProperty('--card-x', `${x * 100}%`);
       card.style.setProperty('--card-y', `${y * 100}%`);
-      card.style.setProperty('--tilt-x', `${(x - 0.5) * 3}deg`);
-      card.style.setProperty('--tilt-y', `${(0.5 - y) * 3}deg`);
+      card.style.setProperty('--tilt-x', `${(x - 0.5) * 2.6}deg`);
+      card.style.setProperty('--tilt-y', `${(0.5 - y) * 2.6}deg`);
     });
     card.addEventListener('pointerleave', () => {
       card.style.setProperty('--tilt-x', '0deg');
@@ -2673,13 +2752,29 @@ function bindCardEffects(rootEl) {
 }
 
 function activateInteractions() {
-  bindCardEffects(app);
+  cleanupMotionListeners();
+  bindCardEffects(app, { resetObserver: true });
+  bindScrollParallax();
+
   const hero = app.querySelector('.hero');
   if (hero) {
     hero.addEventListener('pointermove', (ev) => {
+      if (ev.pointerType === 'touch' || prefersReducedMotion()) return;
       const r = hero.getBoundingClientRect();
+      const nx = (ev.clientX - r.left) / Math.max(1, r.width) - 0.5;
+      const ny = (ev.clientY - r.top) / Math.max(1, r.height) - 0.5;
       hero.style.setProperty('--pointer-x', `${ev.clientX - r.left}px`);
       hero.style.setProperty('--pointer-y', `${ev.clientY - r.top}px`);
+      hero.style.setProperty('--hero-px', `${(-nx * 16).toFixed(1)}px`);
+      hero.style.setProperty('--hero-py', `${(-ny * 12).toFixed(1)}px`);
+      hero.style.setProperty('--emblem-px', `${(nx * 10).toFixed(1)}px`);
+      hero.style.setProperty('--emblem-py', `${(ny * 8).toFixed(1)}px`);
+    });
+    hero.addEventListener('pointerleave', () => {
+      hero.style.setProperty('--hero-px', '0px');
+      hero.style.setProperty('--hero-py', '0px');
+      hero.style.setProperty('--emblem-px', '0px');
+      hero.style.setProperty('--emblem-py', '0px');
     });
   }
   const flower = app.querySelector('.art-flower');

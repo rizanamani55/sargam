@@ -773,6 +773,7 @@ const mime = {
   '.js': 'text/javascript; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
   '.json': 'application/json; charset=utf-8',
 };
 
@@ -2666,6 +2667,7 @@ function sendFile(res, reqPath, method) {
       'union logo.png',
       'college logo.png',
       'kalolstav logo.png',
+      'heritage-art.jpg',
     ].includes(requested)
   ) {
     res.writeHead(404);
