@@ -628,7 +628,7 @@ h1, h2, h3, p { margin-top: 0; }
 .arena-hero::before { content: ''; position: absolute; inset: -40% -20%; background: conic-gradient(from 90deg at 50% 50%, transparent 0deg, rgba(197, 3, 55, 0.12) 65deg, transparent 150deg, rgba(141, 23, 56, 0.14) 240deg, transparent 360deg); animation: spin 26s linear infinite; pointer-events: none; }
 .arena-hero::after { content: ''; position: absolute; inset: 0; background: linear-gradient(112deg, transparent 18%, rgba(197, 3, 55, 0.16) 48%, rgba(245, 240, 240, 0.08) 51%, transparent 72%); transform: translateX(-125%); animation: crimson-sweep 6.4s linear infinite; pointer-events: none; }
 .arena-hero > * { position: relative; z-index: 1; }
-.arena-top-bar { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+.arena-top-bar { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 28px; }
 .live-now-badge { display: inline-flex; align-items: center; gap: 7px; padding: 4px 10px; border-radius: 99px; background: rgba(197, 3, 55, 0.26); border: 1px solid rgba(197, 3, 55, 0.65); color: #F5F0F0; font-size: 9px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
 .live-now-badge i { width: 7px; height: 7px; border-radius: 50%; background: #FF2E63; box-shadow: 0 0 0 3px rgba(255, 46, 99, 0.3); animation: live-beacon 1.5s infinite; }
 
@@ -757,11 +757,13 @@ h1, h2, h3, p { margin-top: 0; }
   100% { transform: scale(1); }
 }
 
-.arena-brand-lockup { gap: 12px; flex-wrap: wrap; }
-.arena-fest-logo { height: 40px; width: auto; }
-.arena-kalolstav-logo { height: 26px; width: auto; }
-.arena-union-logo { height: 34px; width: auto; }
-.arena-college-logo { height: 26px; width: auto; opacity: 0.88; }
+.arena-brand-lockup { gap: 14px; flex-wrap: wrap; align-items: center; }
+.arena-brand-lockup .crest-divider { height: 26px; }
+.arena-college-logo { height: 38px; width: auto; opacity: 0.94; }
+.arena-union-logo { height: 42px; width: auto; }
+.arena-kalolstav-logo { height: 42px; width: auto; }
+.arena-hero-emblem-wrap { display: grid; place-items: center; padding: 8px 14px; }
+.arena-fest-hero-logo { width: 195px; height: auto; max-height: 195px; filter: drop-shadow(0 12px 32px rgba(0, 0, 0, 0.65)) drop-shadow(0 0 28px rgba(197, 3, 55, 0.45)); }
 
 .aside-brand-strip { position: relative; z-index: 1; margin-bottom: 24px; padding-bottom: 18px; border-bottom: 1px solid rgba(245, 240, 240, 0.16); display: grid; gap: 12px; }
 .aside-crest-row, .aside-org-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
@@ -783,6 +785,13 @@ h1, h2, h3, p { margin-top: 0; }
   .hero-college-logo { height: 38px; }
   .hero-union-logo { height: 40px; }
   .hero-kalolstav-logo { height: 42px; }
+  .arena-fest-hero-logo { width: 160px; max-height: 160px; }
+}
+
+@media (max-width: 860px) {
+  .arena-top-bar { grid-template-columns: 1fr; gap: 16px; }
+  .arena-hero-emblem-wrap { justify-content: start; padding: 4px 0 0; }
+  .arena-fest-hero-logo { width: 135px; max-height: 135px; }
 }
 
 @media (max-width: 650px) {
@@ -793,7 +802,12 @@ h1, h2, h3, p { margin-top: 0; }
   .hero-union-logo { height: 32px; }
   .hero-kalolstav-logo { height: 32px; }
   .hero-fest-emblem { width: 175px; max-height: 175px; }
-  .arena-college-logo { display: none; }
+  .arena-brand-lockup { gap: 10px; }
+  .arena-brand-lockup .crest-divider { height: 20px; }
+  .arena-college-logo { height: 26px; }
+  .arena-union-logo { height: 28px; }
+  .arena-kalolstav-logo { height: 28px; }
+  .arena-fest-hero-logo { width: 120px; max-height: 120px; }
   .footer-crests { justify-content: flex-start; gap: 14px; }
   .footer-college-logo { height: 26px; }
   .footer-kalolstav-logo { height: 24px; }

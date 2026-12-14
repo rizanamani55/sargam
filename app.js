@@ -1386,35 +1386,38 @@ function liveDashboardPage() {
     ${backNavBar('Back', '#home')}
     <section class="arena-hero">
       <div class="arena-top-bar">
-        <div>
-          <div class="inline-actions arena-brand-lockup" style="margin-bottom:10px">
-            <img src="${LOGO_URLS.fest}" alt="Sargam Chitram Thalam" class="logo-fest arena-fest-logo">
-            <img src="${LOGO_URLS.kalolstav}" alt="College Union Kalolsavam 2027" class="logo-ivory arena-kalolstav-logo">
+        <div class="arena-top-left">
+          <div class="inline-actions arena-brand-lockup" style="margin-bottom:14px">
+            <img src="${LOGO_URLS.college}" alt="Sree Chitra Thirunal College of Engineering" class="logo-ivory arena-college-logo">
             <span class="crest-divider" aria-hidden="true"></span>
             <img src="${LOGO_URLS.union}" alt="SCT Students Union 2026-27" class="logo-union arena-union-logo">
-            <img src="${LOGO_URLS.college}" alt="Sree Chitra Thirunal College of Engineering" class="logo-ivory arena-college-logo">
+            <span class="crest-divider" aria-hidden="true"></span>
+            <img src="${LOGO_URLS.kalolstav}" alt="College Union Kalolsavam 2027" class="logo-ivory arena-kalolstav-logo">
           </div>
           <div class="inline-actions" style="margin-bottom:8px">
             <span class="live-now-badge"><i></i> LIVE NOW</span>
             <span class="section-kicker" style="margin:0">SARGAM CHITHRAM THALAM · COMPETITION ARENA</span>
           </div>
           <h1 style="margin:4px 0 6px;font:500 40px var(--serif)">Live Competition Leaderboard</h1>
-          <p style="margin:0;color:var(--muted);font-size:12px">
+          <p style="margin:0 0 16px;color:var(--muted);font-size:12px">
             Published events: <strong style="color:var(--text)">${allResults.length}</strong> / ${state.live.stats?.totalEvents ?? state.events.length} ·
             Departments competing: <strong style="color:var(--text)">${allDepts.length}</strong> ·
             Last updated <strong style="color:var(--text)">${esc(formatDateTimeShort(state.live.updatedAt))}</strong>
           </p>
+          <div class="inline-actions">
+            <span id="liveStatusPill" class="live-status-pill ${status === 'connected' ? 'connected' : status === 'offline' ? 'offline' : 'reconnecting'}">
+              <i></i> ${status === 'connected' ? 'LIVE STREAM' : status === 'offline' ? 'OFFLINE' : 'RECONNECTING'}
+            </span>
+            <button type="button" class="live-bell-btn" id="openAnnounceDrawerBtn">
+              🔔 Announcements ${unreadCount > 0 ? `<span class="unread-badge">${unreadCount}</span>` : ''}
+            </button>
+            <button type="button" class="button button-secondary button-small" id="liveShareBtn">Share URL ↗</button>
+            <button type="button" class="button button-secondary button-small" id="liveFullscreenBtn">${state.live.fullscreen ? 'Exit Fullscreen' : '⛶ Fullscreen'}</button>
+            <button type="button" class="button button-secondary button-small" id="liveRefreshBtn">Sync ↻</button>
+          </div>
         </div>
-        <div class="inline-actions">
-          <span id="liveStatusPill" class="live-status-pill ${status === 'connected' ? 'connected' : status === 'offline' ? 'offline' : 'reconnecting'}">
-            <i></i> ${status === 'connected' ? 'LIVE STREAM' : status === 'offline' ? 'OFFLINE' : 'RECONNECTING'}
-          </span>
-          <button type="button" class="live-bell-btn" id="openAnnounceDrawerBtn">
-            🔔 Announcements ${unreadCount > 0 ? `<span class="unread-badge">${unreadCount}</span>` : ''}
-          </button>
-          <button type="button" class="button button-secondary button-small" id="liveShareBtn">Share URL ↗</button>
-          <button type="button" class="button button-secondary button-small" id="liveFullscreenBtn">${state.live.fullscreen ? 'Exit Fullscreen' : '⛶ Fullscreen'}</button>
-          <button type="button" class="button button-secondary button-small" id="liveRefreshBtn">Sync ↻</button>
+        <div class="arena-hero-emblem-wrap">
+          <img src="${LOGO_URLS.fest}" alt="Sargam Chitram Thalam official logo" class="logo-fest arena-fest-hero-logo">
         </div>
       </div>
 
