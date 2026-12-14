@@ -6,7 +6,9 @@
   "description": "Sargam Chitram Thalam arts festival portal with Chess Number student identity and event registrations",
   "scripts": {
     "dev": "node server.mjs",
-    "start": "node server.mjs"
+    "start": "node server.mjs",
+    "backup": "node scripts/backup-db.mjs",
+    "backup:verify": "node scripts/verify-backup-restore.mjs"
   },
   "engines": {
     "node": ">=22.13.0"

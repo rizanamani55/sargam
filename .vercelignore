@@ -9,3 +9,4 @@ Dockerfile
 .dockerignore
 events list untill now.xlsx
 events-template.xlsx
+scripts

@@ -516,9 +516,10 @@ function advanceAnnouncementQueue() {
       <div class="announce-timer-bar" aria-hidden="true"><i style="width:100%"></i></div>
     </div>`;
   } else {
+    const safeUrl = next.attachmentUrl && /^https?:\/\/|^data:image\/(?:png|jpe?g|gif|webp);base64,/i.test(next.attachmentUrl) ? next.attachmentUrl : '';
     const isImg =
-      next.attachmentUrl &&
-      (/\.(png|jpe?g|gif|webp|svg)(\?.*)?$/i.test(next.attachmentUrl) || next.attachmentUrl.startsWith('data:image/'));
+      safeUrl &&
+      (/\.(png|jpe?g|gif|webp)(\?.*)?$/i.test(safeUrl) || /^data:image\/(?:png|jpe?g|gif|webp);base64,/i.test(safeUrl));
 
     host.innerHTML = `<div class="announce-popup priority-${esc(next.priority || 'general')}" data-announce-id="${esc(next.id)}" role="status" aria-live="polite">
       <div class="announce-popup-head">
@@ -528,10 +529,10 @@ function advanceAnnouncementQueue() {
       <h4>${esc(next.title)}</h4>
       <p>${esc(next.content)}</p>
       ${
-        next.attachmentUrl
+        safeUrl
           ? isImg
-            ? `<img class="announce-img" src="${esc(next.attachmentUrl)}" alt="${esc(next.title)}" loading="lazy">`
-            : `<a class="text-link" href="${esc(next.attachmentUrl)}" target="_blank" rel="noopener noreferrer">Open attachment ↗</a>`
+            ? `<img class="announce-img" src="${esc(safeUrl)}" alt="${esc(next.title)}" loading="lazy">`
+            : `<a class="text-link" href="${esc(safeUrl)}" target="_blank" rel="noopener noreferrer">Open attachment ↗</a>`
           : ''
       }
       <div class="announce-popup-foot">
@@ -1551,8 +1552,8 @@ function renderAnnouncementsDrawer() {
                     <h4 style="margin:8px 0 6px;font:600 15px var(--sans)">${esc(a.title)}</h4>
                     <p style="margin:0 0 8px;font-size:12px;line-height:1.6;color:var(--muted)">${esc(a.content)}</p>
                     ${
-                      a.attachmentUrl
-                        ? /\.(png|jpe?g|gif|webp|svg)(\?.*)?$/i.test(a.attachmentUrl) || a.attachmentUrl.startsWith('data:image/')
+                      a.attachmentUrl && /^https?:\/\/|^data:image\/(?:png|jpe?g|gif|webp);base64,/i.test(a.attachmentUrl)
+                        ? /\.(png|jpe?g|gif|webp)(\?.*)?$/i.test(a.attachmentUrl) || /^data:image\/(?:png|jpe?g|gif|webp);base64,/i.test(a.attachmentUrl)
                           ? `<img class="announce-img" src="${esc(a.attachmentUrl)}" alt="${esc(a.title)}" loading="lazy">`
                           : `<a class="text-link" href="${esc(a.attachmentUrl)}" target="_blank" rel="noopener noreferrer">View attachment ↗</a>`
                         : ''

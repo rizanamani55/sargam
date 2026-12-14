@@ -190,6 +190,16 @@ async function initPostgresDatabase() {
       dismissed_at TEXT,
       PRIMARY KEY (student_id, announcement_id)
     );
+    CREATE TABLE IF NOT EXISTS rate_limits (
+      scope_key TEXT PRIMARY KEY,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      window_start TEXT NOT NULL,
+      locked_until TEXT
+    );
+    CREATE TABLE IF NOT EXISTS revoked_sessions (
+      jti TEXT PRIMARY KEY,
+      expires_at TEXT NOT NULL
+    );
     CREATE INDEX IF NOT EXISTS idx_results_status ON results(status);
     CREATE INDEX IF NOT EXISTS idx_announcements_status_pub ON announcements(status, published_at DESC);
     CREATE INDEX IF NOT EXISTS idx_reg_ind_event_status ON individual_registrations(event_id, status);
@@ -704,6 +714,16 @@ async function initSqliteDatabase() {
       dismissed_at TEXT,
       PRIMARY KEY (student_id, announcement_id)
     );
+    CREATE TABLE IF NOT EXISTS rate_limits (
+      scope_key TEXT PRIMARY KEY,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      window_start TEXT NOT NULL,
+      locked_until TEXT
+    );
+    CREATE TABLE IF NOT EXISTS revoked_sessions (
+      jti TEXT PRIMARY KEY,
+      expires_at TEXT NOT NULL
+    );
     CREATE INDEX IF NOT EXISTS idx_results_status ON results(status);
     CREATE INDEX IF NOT EXISTS idx_announcements_status_pub ON announcements(status, published_at DESC);
     CREATE INDEX IF NOT EXISTS idx_reg_ind_event_status ON individual_registrations(event_id, status);
@@ -976,12 +996,11 @@ function getSessionSecret() {
     return createHash('sha256').update(process.env.SARGAM_SESSION_SECRET).digest();
   }
   if (!cachedSessionSecret) {
-    const basis = [
-      'sargam-session-v1',
-      process.env.SARGAM_ADMIN_PASSWORD || '',
-      process.env.DATABASE_URL || process.env.POSTGRES_URL || 'local-sqlite-dev',
-    ].join('|');
-    cachedSessionSecret = createHash('sha256').update(basis).digest();
+    const serverSecretInput =
+      process.env.SARGAM_ADMIN_PASSWORD || process.env.DATABASE_URL || process.env.POSTGRES_URL || '';
+    cachedSessionSecret = serverSecretInput
+      ? createHash('sha256').update(`sargam-session-v1|${serverSecretInput}`).digest()
+      : randomBytes(32);
   }
   return cachedSessionSecret;
 }
@@ -1122,7 +1141,11 @@ function isRequestSecure(req) {
 }
 
 function setSession(res, session, req = null) {
-  const payload = { ...session, exp: Date.now() + 28800 * 1000 };
+  const payload = {
+    ...session,
+    jti: randomBytes(16).toString('hex'),
+    exp: Date.now() + 28800 * 1000,
+  };
   const payloadB64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
   const sigB64 = createHmac('sha256', getSessionSecret()).update(payloadB64).digest('base64url');
   const token = `${payloadB64}.${sigB64}`;
@@ -1133,10 +1156,76 @@ function setSession(res, session, req = null) {
   );
 }
 
+async function isSessionRevoked(jti) {
+  if (!jti) return false;
+  const row = await dbGet('SELECT jti FROM revoked_sessions WHERE jti = ?', [String(jti)]);
+  return Boolean(row);
+}
+
+function getClientIp(req) {
+  const xff = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  const raw = xff || String(req.headers['x-real-ip'] || '').trim() || req.socket?.remoteAddress || 'unknown';
+  return raw.replace(/[^a-fA-F0-9.:_-]/g, '').slice(0, 64) || 'unknown';
+}
+
+async function assertNotRateLimited(scopeKeys) {
+  const nowMs = Date.now();
+  for (const key of (scopeKeys || []).filter(Boolean)) {
+    const row = await dbGet('SELECT attempts, window_start, locked_until FROM rate_limits WHERE scope_key = ?', [key]);
+    if (row?.locked_until) {
+      const untilMs = Date.parse(row.locked_until);
+      if (Number.isFinite(untilMs) && untilMs > nowMs) {
+        const retrySec = Math.max(1, Math.ceil((untilMs - nowMs) / 1000));
+        const waitLabel = retrySec >= 60 ? `${Math.ceil(retrySec / 60)} minute(s)` : `${retrySec} second(s)`;
+        throw Object.assign(Error(`Too many attempts. Please try again in ${waitLabel}.`), {
+          status: 429,
+          retryAfter: retrySec,
+        });
+      }
+    }
+  }
+}
+
+async function consumeRateLimit(scopeKey, { maxAttempts, windowMs, lockoutMs }) {
+  return withTransaction(async () => {
+    await advisoryLock(`rl_${scopeKey}`);
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const row = await dbGet('SELECT attempts, window_start, locked_until FROM rate_limits WHERE scope_key = ?', [
+      scopeKey,
+    ]);
+    const windowStartMs = row ? Date.parse(row.window_start) : 0;
+    const expired = !row || !Number.isFinite(windowStartMs) || nowMs - windowStartMs > windowMs;
+    const nextAttempts = expired ? 1 : Number(row.attempts || 0) + 1;
+    const nextWindowStart = expired ? nowIso : row.window_start;
+    const lockedUntil = nextAttempts >= maxAttempts ? new Date(nowMs + lockoutMs).toISOString() : null;
+
+    await dbRun(
+      `INSERT INTO rate_limits(scope_key, attempts, window_start, locked_until)
+       VALUES(?, ?, ?, ?)
+       ON CONFLICT(scope_key) DO UPDATE SET
+         attempts = excluded.attempts,
+         window_start = excluded.window_start,
+         locked_until = excluded.locked_until`,
+      [scopeKey, nextAttempts, nextWindowStart, lockedUntil]
+    );
+    return { locked: Boolean(lockedUntil), attempts: nextAttempts, lockedUntil };
+  });
+}
+
+async function clearRateLimits(scopeKeys) {
+  for (const key of (scopeKeys || []).filter(Boolean)) {
+    await dbRun('DELETE FROM rate_limits WHERE scope_key = ?', [key]);
+  }
+}
+
 async function requireRole(req, role) {
   const s = cookieSession(req);
   if (!s || s.role !== role) {
     throw Object.assign(Error('Please sign in to continue.'), { status: 401 });
+  }
+  if (s.jti && (await isSessionRevoked(s.jti))) {
+    throw Object.assign(Error('Your session has been signed out. Please sign in again.'), { status: 401 });
   }
   if (role === 'student') {
     const st = await dbGet(
@@ -1156,6 +1245,13 @@ async function requireRole(req, role) {
       contact: st.contact || '',
       status: st.status,
     };
+  } else if (role === 'admin' && !s.master && s.profile?.username) {
+    const account = await dbGet('SELECT username, name FROM admin_accounts WHERE username = ?', [
+      String(s.profile.username).toLowerCase(),
+    ]);
+    if (!account) {
+      throw Object.assign(Error('This administrator account is no longer active.'), { status: 401 });
+    }
   }
   return s;
 }
@@ -2994,13 +3090,29 @@ export async function requestHandler(req, res) {
     }
     let match;
 
-    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && req.headers.origin) {
-      let originHost = null;
-      try {
-        originHost = new URL(req.headers.origin).host;
-      } catch {}
-      if (originHost !== hostHeader) {
-        return json(res, 403, { error: 'Request origin could not be verified.' });
+    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+      if (req.headers.origin) {
+        let originHost = null;
+        try {
+          originHost = new URL(req.headers.origin).host;
+        } catch {}
+        if (originHost !== hostHeader) {
+          return json(res, 403, { error: 'Request origin could not be verified.' });
+        }
+      } else if (req.headers.referer) {
+        let refHost = null;
+        try {
+          refHost = new URL(req.headers.referer).host;
+        } catch {}
+        if (refHost !== hostHeader) {
+          return json(res, 403, { error: 'Request referer could not be verified.' });
+        }
+      } else if (
+        String(req.headers.cookie || '').includes('sct_session=') &&
+        req.headers['sec-fetch-site'] &&
+        !['same-origin', 'same-site', 'none'].includes(String(req.headers['sec-fetch-site']))
+      ) {
+        return json(res, 403, { error: 'Cross-site state-changing request rejected.' });
       }
     }
 
@@ -3085,12 +3197,12 @@ export async function requestHandler(req, res) {
     if (req.method === 'GET' && path === '/api/session') {
       const s = cookieSession(req);
       if (!s) return json(res, 200, { role: 'guest' });
-      if (s.role === 'student') {
-        try {
-          await requireRole(req, 'student');
-        } catch {
-          return json(res, 200, { role: 'guest' });
-        }
+      try {
+        if (s.role === 'student') await requireRole(req, 'student');
+        else if (s.role === 'admin') await requireRole(req, 'admin');
+        else return json(res, 200, { role: 'guest' });
+      } catch {
+        return json(res, 200, { role: 'guest' });
       }
       return json(res, 200, { role: s.role, profile: s.profile, master: s.master === true });
     }
@@ -3099,17 +3211,31 @@ export async function requestHandler(req, res) {
       const input = await jsonBody(req);
       const admission = String(input.admission || '').trim().toUpperCase();
       const dob = normalizeDob(input.dob);
+      const ip = getClientIp(req);
+      const stuIpKey = `stu_ip:${ip}`;
+      const stuAdmKey = admission ? `stu_adm:${admission}` : null;
+      await assertNotRateLimited([stuIpKey, stuAdmKey]);
+
       const student = await dbGet('SELECT * FROM students WHERE admission = ?', [admission]);
-      if (!student || !dob) {
-        return json(res, 401, { error: 'Admission number or date of birth could not be verified.' });
+      let valid = false;
+      if (student && dob) {
+        const hash = Buffer.from(await scryptAsync(dob, Buffer.from(student.dob_salt), 64));
+        valid = timingSafeEqual(hash, Buffer.from(student.dob_hash));
       }
-      const hash = Buffer.from(await scryptAsync(dob, Buffer.from(student.dob_salt), 64));
-      if (!timingSafeEqual(hash, Buffer.from(student.dob_hash))) {
+      if (!student || !dob || !valid) {
+        const ipRes = await consumeRateLimit(stuIpKey, { maxAttempts: 20, windowMs: 15 * 60_000, lockoutMs: 15 * 60_000 });
+        if (stuAdmKey) {
+          await consumeRateLimit(stuAdmKey, { maxAttempts: 6, windowMs: 15 * 60_000, lockoutMs: 15 * 60_000 });
+        }
+        if (ipRes.locked) {
+          return json(res, 429, { error: 'Too many sign-in attempts. Please try again in 15 minute(s).' }, { 'retry-after': '900' });
+        }
         return json(res, 401, { error: 'Admission number or date of birth could not be verified.' });
       }
       if (!student.verified || student.status !== 'active') {
         return json(res, 403, { error: `This student account is ${student.status || 'inactive'}. Contact an administrator.` });
       }
+      await clearRateLimits([stuAdmKey, stuIpKey]);
       const profile = {
         id: student.id,
         chessNumber: student.chess_number,
@@ -3128,6 +3254,11 @@ export async function requestHandler(req, res) {
       const input = await jsonBody(req);
       const candidate = String(input.password || '');
       const username = String(input.username || '').trim().toLowerCase();
+      const ip = getClientIp(req);
+      const admIpKey = `adm_ip:${ip}`;
+      const admUserKey = `adm_user:${username || 'master'}`;
+      await assertNotRateLimited([admIpKey, admUserKey]);
+
       const expected = process.env.SARGAM_ADMIN_PASSWORD;
       let profile = null;
       let master = false;
@@ -3153,13 +3284,25 @@ export async function requestHandler(req, res) {
         if (!expected && !adminCount) {
           return json(res, 503, { error: 'Set SARGAM_ADMIN_PASSWORD before starting the server.' });
         }
+        await consumeRateLimit(admIpKey, { maxAttempts: 15, windowMs: 15 * 60_000, lockoutMs: 15 * 60_000 });
+        await consumeRateLimit(admUserKey, { maxAttempts: 6, windowMs: 15 * 60_000, lockoutMs: 15 * 60_000 });
         return json(res, 401, { error: 'Administrator username or password is incorrect.' });
       }
+      await clearRateLimits([admUserKey, admIpKey]);
       setSession(res, { role: 'admin', profile, master }, req);
       return json(res, 200, { role: 'admin', profile }, { 'set-cookie': res.getHeader('set-cookie') });
     }
 
     if (req.method === 'POST' && path === '/api/auth/logout') {
+      const s = cookieSession(req);
+      if (s?.jti) {
+        const expIso = new Date(Number(s.exp) || Date.now() + 28800 * 1000).toISOString();
+        await dbRun(
+          'INSERT INTO revoked_sessions(jti, expires_at) VALUES(?, ?) ON CONFLICT(jti) DO NOTHING',
+          [String(s.jti), expIso]
+        );
+        await dbRun('DELETE FROM revoked_sessions WHERE expires_at < ?', [new Date().toISOString()]);
+      }
       const secure = isRequestSecure(req) ? '; Secure' : '';
       res.setHeader('set-cookie', `sct_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secure}`);
       return json(res, 200, { ok: true });
@@ -3172,6 +3315,11 @@ export async function requestHandler(req, res) {
         return json(res, 401, { error: 'Please sign in to look up a Chess Number.' });
       }
       if (s.role === 'student') await requireRole(req, 'student');
+      else await requireRole(req, 'admin');
+      const ip = getClientIp(req);
+      const lookupKey = `lookup:${s.role === 'student' ? s.studentId : 'admin'}:${ip}`;
+      await assertNotRateLimited([lookupKey]);
+      await consumeRateLimit(lookupKey, { maxAttempts: 45, windowMs: 5 * 60_000, lockoutMs: 5 * 60_000 });
       const chessNumber = parseChessNumber(url.searchParams.get('chessNumber'));
       if (chessNumber === null) {
         return json(res, 400, {
@@ -3812,13 +3960,9 @@ export async function requestHandler(req, res) {
       const filters = Object.fromEntries(url.searchParams.entries());
       const scope = ['individual', 'groups', 'all'].includes(filters.scope) ? filters.scope : 'all';
       const buf = await buildRegistrationsExcelBuffer(filters);
-      const suffix = [
-        scope,
-        filters.eventId ? `event-${filters.eventId.slice(0, 12)}` : '',
-        filters.department ? filters.department.toUpperCase() : '',
-      ]
-        .filter(Boolean)
-        .join('-');
+      const cleanEvent = String(filters.eventId || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 12);
+      const cleanDept = String(filters.department || '').toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 12);
+      const suffix = [scope, cleanEvent ? `event-${cleanEvent}` : '', cleanDept].filter(Boolean).join('-');
       res.writeHead(200, {
         'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         'content-disposition': `attachment; filename="sargam-registrations-${suffix}.xlsx"`,
@@ -4276,8 +4420,8 @@ export async function requestHandler(req, res) {
       if (!title || !content) {
         throw Error('Title and announcement text are required.');
       }
-      if (attachmentUrl && !/^https?:\/\/|^data:image\//i.test(attachmentUrl)) {
-        throw Error('Attachment URL must start with http://, https://, or be an image data URL.');
+      if (attachmentUrl && !/^https?:\/\/|^data:image\/(?:png|jpe?g|gif|webp);base64,/i.test(attachmentUrl)) {
+        throw Error('Attachment URL must start with http://, https://, or be a PNG/JPG/GIF/WebP data URL.');
       }
       const now = new Date().toISOString();
       const actor = session.profile?.username || session.profile?.name || 'Festival Administrator';
@@ -4318,8 +4462,8 @@ export async function requestHandler(req, res) {
       const attachmentUrl =
         input.attachmentUrl !== undefined ? String(input.attachmentUrl || '').trim() : existing.attachment_url;
       if (!title || !content) throw Error('Title and announcement text are required.');
-      if (attachmentUrl && !/^https?:\/\/|^data:image\//i.test(attachmentUrl)) {
-        throw Error('Attachment URL must start with http://, https://, or be an image data URL.');
+      if (attachmentUrl && !/^https?:\/\/|^data:image\/(?:png|jpe?g|gif|webp);base64,/i.test(attachmentUrl)) {
+        throw Error('Attachment URL must start with http://, https://, or be a PNG/JPG/GIF/WebP data URL.');
       }
       const now = new Date().toISOString();
       const publishedAt = status === 'Published' ? existing.published_at || now : null;
@@ -4360,7 +4504,8 @@ export async function requestHandler(req, res) {
     }
     return await sendFile(res, path, req.method);
   } catch (error) {
-    return json(res, error.status || 400, { error: error.message || 'Request could not be completed.' });
+    const extraHeaders = error.retryAfter ? { 'retry-after': String(error.retryAfter) } : {};
+    return json(res, error.status || 400, { error: error.message || 'Request could not be completed.' }, extraHeaders);
   }
 }
 
