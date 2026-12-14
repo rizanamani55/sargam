@@ -605,7 +605,10 @@ function normalizeEventObject(raw, existing = null) {
     }
   }
   const eligibleRaw = String(raw.eligible ?? raw.eligibleDepartments ?? existing?.eligible ?? 'All departments').trim();
-  const eligible = eligibleRaw || 'All departments';
+  const eligible =
+    !eligibleRaw || /^all\s+departments?$/i.test(eligibleRaw) || eligibleRaw.toUpperCase() === 'ALL'
+      ? 'All departments'
+      : eligibleRaw;
   const allowCancel = raw.allowCancel === false || raw.allowCancel === 0 || raw.allowCancel === 'false' ? false : true;
   const rules = Array.isArray(raw.rules)
     ? raw.rules.map((x) => String(x || '').trim()).filter(Boolean)
@@ -647,7 +650,7 @@ function normalizeEventObject(raw, existing = null) {
 function saveEventRow(ev) {
   const norm = normalizeEventObject(ev);
   const eligibleCol =
-    !norm.eligible || norm.eligible.toLowerCase() === 'all departments' || norm.eligible.toUpperCase() === 'ALL'
+    !norm.eligible || /^all\s+departments?$/i.test(norm.eligible) || norm.eligible.toUpperCase() === 'ALL'
       ? 'ALL'
       : norm.eligible
           .split(/[,;|]+/)
@@ -692,6 +695,23 @@ for (const row of db.prepare('SELECT id, data FROM events').all()) {
 const seed = JSON.parse(await readFile(resolve(root, 'seed.json'), 'utf8'));
 if (db.prepare('SELECT count(*) n FROM events').get().n === 0 && Array.isArray(seed.events)) {
   for (const event of seed.events) saveEventRow(event);
+}
+const catalogSyncKey = 'catalog_sync_2026_12_15_v1';
+if (!db.prepare('SELECT 1 FROM festival_settings WHERE key = ?').get(catalogSyncKey) && Array.isArray(seed.events) && seed.events.length > 0) {
+  transaction(() => {
+    if (tableExists('result_history')) db.exec('DELETE FROM result_history;');
+    if (tableExists('results')) db.exec('DELETE FROM results;');
+    if (tableExists('team_members')) db.exec('DELETE FROM team_members;');
+    if (tableExists('teams')) db.exec('DELETE FROM teams;');
+    if (tableExists('individual_registrations')) db.exec('DELETE FROM individual_registrations;');
+    if (tableExists('registrations')) db.exec('DELETE FROM registrations;');
+    if (tableExists('registration_audit')) db.exec('DELETE FROM registration_audit;');
+    db.exec('DELETE FROM events;');
+    for (const event of seed.events) saveEventRow(event);
+    db.prepare(
+      'INSERT OR REPLACE INTO festival_settings(key, value, updated_at) VALUES(?, ?, ?)'
+    ).run(catalogSyncKey, JSON.stringify({ count: seed.events.length }), new Date().toISOString());
+  });
 }
 if (db.prepare('SELECT count(*) n FROM departments').get().n === 0 && Array.isArray(seed.depts)) {
   const put = db.prepare(
