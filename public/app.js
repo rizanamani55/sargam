@@ -566,11 +566,27 @@ function connectLiveStream() {
   const es = new EventSource('/api/live/stream');
   state.live.stream = es;
 
-  es.addEventListener('connected', () => {
+  es.addEventListener('connected', (ev) => {
+    let info = {};
+    try {
+      info = JSON.parse(ev.data || '{}');
+    } catch {}
     setLiveStatus('connected');
     if (state.live.fallbackTimer) {
       clearInterval(state.live.fallbackTimer);
       state.live.fallbackTimer = null;
+    }
+    if (info.mode === 'poll') {
+      state.live.pollOnly = true;
+      try {
+        es.close();
+      } catch {}
+      state.live.stream = null;
+      state.live.fallbackTimer = setInterval(() => {
+        if (navigator.onLine && document.visibilityState === 'visible') {
+          fetchLiveDashboard(getCurrentRoute().route === 'live', true);
+        }
+      }, 12000);
     }
   });
 
@@ -584,10 +600,13 @@ function connectLiveStream() {
   });
 
   es.onerror = () => {
+    if (state.live.pollOnly) return;
     setLiveStatus(navigator.onLine ? 'reconnecting' : 'offline');
     if (!state.live.fallbackTimer) {
       state.live.fallbackTimer = setInterval(() => {
-        if (navigator.onLine) fetchLiveDashboard(getCurrentRoute().route === 'live', true);
+        if (navigator.onLine && document.visibilityState === 'visible') {
+          fetchLiveDashboard(getCurrentRoute().route === 'live', true);
+        }
       }, 15000);
     }
   };

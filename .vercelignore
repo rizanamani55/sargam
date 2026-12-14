@@ -1,0 +1,11 @@
+.data
+node_modules
+*.log
+.env
+.env.local
+.env.*.local
+supabase
+Dockerfile
+.dockerignore
+events list untill now.xlsx
+events-template.xlsx
