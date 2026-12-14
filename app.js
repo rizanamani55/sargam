@@ -775,13 +775,11 @@ function home() {
 
   return `<section class="hero">
     <div class="hero-copy">
-      <div class="hero-org-strip" aria-label="Hosted by SCTCE and SCT Students Union">
+      <div class="hero-org-strip" aria-label="Hosted by SCTCE, SCT Students Union and College Union Kalolsavam">
         <img src="${LOGO_URLS.college}" alt="Sree Chitra Thirunal College of Engineering" class="logo-ivory hero-college-logo">
         <span class="crest-divider" aria-hidden="true"></span>
         <img src="${LOGO_URLS.union}" alt="SCT Students Union 2026-27" class="logo-union hero-union-logo">
-      </div>
-      <div class="eyebrow">AN ARTS FESTIVAL · 2026</div>
-      <div class="hero-kalolstav-wrap">
+        <span class="crest-divider" aria-hidden="true"></span>
         <img src="${LOGO_URLS.kalolstav}" alt="College Union Kalolsavam 2027" class="logo-ivory hero-kalolstav-logo">
       </div>
       <h1>Where art finds<br>its <em>rhythm.</em></h1>
