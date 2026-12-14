@@ -748,31 +748,45 @@ function rankedDepartments(list = state.depts) {
 function leaderboard() {
   const depts = rankedDepartments();
   const topScore = Math.max(1, ...depts.map((d) => Number(d.totalPoints || 0)));
-  return `<div class="leaderboard-preview leaderboard-flow-surface">
-    <header><span>Department</span><span>Ind</span><span>Grp</span><span>Total</span></header>
+  return `<div class="leaderboard-preview scoreboard-preview leaderboard-flow-surface">
+    <div class="scoreboard-preview-top">
+      <span class="section-kicker" style="margin:0">DEPARTMENT LEADERBOARD</span>
+      <span class="tag ${state.results.length ? 'gold' : 'gray'}">${state.results.length ? 'LIVE STANDINGS' : 'AWAITING RESULTS'}</span>
+    </div>
+    <header><span>Pos</span><span>Department</span><span>Ind</span><span>Grp</span><span>Pts</span></header>
     ${
       depts.length
         ? depts
             .map((d) => {
-              const pct = d.totalPoints > 0 ? Math.max(8, Math.round((d.totalPoints / topScore) * 100)) : 0;
-              return `<div class="leader-row leader-anim-row ${d.rank === 1 && d.totalPoints > 0 ? 'leader-top-row' : ''}" data-dept-row="${esc(d.code)}">
-                <span class="rank ${d.rank === 1 ? 'first' : d.rank === 2 ? 'second' : d.rank === 3 ? 'third' : ''}">${String(d.rank).padStart(2, '0')}</span>
-                <span class="dept-name">${esc(d.code)}<small>${esc(d.name)}</small>
+              const hasPts = Number(d.totalPoints || 0) > 0;
+              const pct = hasPts ? Math.max(8, Math.round((d.totalPoints / topScore) * 100)) : 0;
+              const rankClass = hasPts
+                ? d.rank === 1
+                  ? 'first'
+                  : d.rank === 2
+                    ? 'second'
+                    : d.rank === 3
+                      ? 'third'
+                      : ''
+                : '';
+              return `<div class="leader-row leader-anim-row ${d.rank === 1 && hasPts ? 'leader-top-row' : ''}" data-dept-row="${esc(d.code)}">
+                <span class="rank ${rankClass}">${String(d.rank).padStart(2, '0')}</span>
+                <span class="dept-name">${esc(d.name)}<small>${esc(d.code)}</small>
                   ${
                     pct > 0
                       ? `<span class="dept-progress-track" style="display:block"><span class="dept-progress-fill" style="display:block;width:${pct}%"></span></span>`
                       : ''
                   }
                 </span>
-                <span class="points" style="font-size:15px;color:var(--muted)">${d.individualPoints}</span>
-                <span class="points" style="font-size:15px;color:var(--muted)">${d.groupPoints}</span>
-                <span class="points" data-anim-dept="${esc(d.code)}" data-anim-score="${d.totalPoints}">${d.totalPoints}</span>
+                <span class="points score-sub">${d.individualPoints}</span>
+                <span class="points score-sub">${d.groupPoints}</span>
+                <span class="points score-total" data-anim-dept="${esc(d.code)}" data-anim-score="${d.totalPoints}">${d.totalPoints}</span>
               </div>`;
             })
             .join('')
         : '<div class="place-note" style="padding:20px 0">No departments configured yet.</div>'
     }
-    <div class="place-note">${state.results.length ? 'Published festival scores (Ind + Grp = Total)' : 'No results published yet'}</div>
+    <div class="place-note">${state.results.length ? 'Published festival scores (Ind + Grp = Total)' : 'All departments stand ready for first published results'}</div>
   </div>`;
 }
 
@@ -838,7 +852,6 @@ function home() {
     }</div>
   </section>
   <section class="split-section">
-    <div class="split-heritage-backdrop" aria-hidden="true"></div>
     <div class="split-inner">
       <div>
         <div class="section-kicker">THE FESTIVAL BOARD</div>
@@ -1135,24 +1148,123 @@ function leaderboardRowsWithBreakdown(depts, options = {}) {
 
 function leaderboardPage() {
   const depts = rankedDepartments();
+  const topScore = Math.max(1, ...depts.map((d) => Number(d.totalPoints || 0)));
+
   return `<div class="page-wrap">
     ${backNavBar('Back', '#home')}
     <div class="page-title">
       <div>
         <div class="section-kicker">THE FESTIVAL BOARD</div>
-        <h1>Department leaderboard</h1>
-        <p>Departments ranked strictly from published Individual & Group event results.</p>
+        <h1>DEPARTMENT LEADERBOARD</h1>
+        <p>Official department standings calculated from published Individual &amp; Group festival results.</p>
       </div>
       <div class="inline-actions">
-        <a class="button button-secondary button-small" href="/live" data-route="live">Open Live Dashboard ↗</a>
-        <span class="tag gold">${state.results.length ? 'LIVE SCORES' : 'AWAITING RESULTS'}</span>
+        <a class="button button-secondary button-small" href="/live" data-route="live">Open Live Dashboard <span>↗</span></a>
+        <span class="tag ${state.results.length ? 'gold' : 'gray'}">${state.results.length ? '● LIVE SCORES' : 'AWAITING RESULTS'}</span>
       </div>
     </div>
-    <div class="table-wrap leaderboard-flow-surface leader-full-wrap">
-      <table class="data-table leader-full-table">
-        <thead><tr><th>Rank</th><th>Department</th><th>Individual Points</th><th>Group Points</th><th>Total Points</th><th>1st / 2nd / 3rd</th></tr></thead>
-        <tbody>${leaderboardRowsWithBreakdown(depts, { animate: true })}</tbody>
-      </table>
+
+    <div class="scoreboard-wrap leaderboard-flow-surface">
+      <div class="scoreboard-header" aria-hidden="true">
+        <span>Position</span>
+        <span>Department</span>
+        <span class="num-col">Individual</span>
+        <span class="num-col">Group</span>
+        <span class="num-col">1st / 2nd / 3rd</span>
+        <span class="num-col">Points</span>
+      </div>
+      <div class="scoreboard-list" role="list">
+        ${
+          depts.length
+            ? depts
+                .map((d) => {
+                  const hasPts = Number(d.totalPoints || 0) > 0;
+                  const pct = hasPts ? Math.max(6, Math.round((d.totalPoints / topScore) * 100)) : 0;
+                  const expanded = state.expandedDeptCodes.has(d.code);
+                  const contribs = d.contributions || [];
+                  const liveShift = state.live.rankChanges.get(d.code) || 0;
+                  const changed = state.live.animatedDepts.has(d.code);
+                  const tierClass = hasPts
+                    ? d.rank === 1
+                      ? 'sb-tier-gold leader-top-row'
+                      : d.rank === 2
+                        ? 'sb-tier-silver'
+                        : d.rank === 3
+                          ? 'sb-tier-bronze'
+                          : ''
+                    : '';
+                  const rankBadgeClass = hasPts
+                    ? d.rank === 1
+                      ? 'first'
+                      : d.rank === 2
+                        ? 'second'
+                        : d.rank === 3
+                          ? 'third'
+                          : ''
+                    : '';
+                  const shiftHtml =
+                    liveShift !== 0
+                      ? `<span class="rank-shift ${liveShift > 0 ? 'up' : 'down'}">${liveShift > 0 ? `▲${liveShift}` : `▼${Math.abs(liveShift)}`}</span>`
+                      : '';
+                  return `<div class="scoreboard-item" role="listitem">
+                    <div class="scoreboard-row leader-anim-row ${tierClass} ${changed ? 'row-score-changed' : ''}" data-dept-row="${esc(d.code)}" data-toggle-dept-row="${esc(d.code)}" tabindex="0" aria-expanded="${expanded ? 'true' : 'false'}">
+                      <div class="scoreboard-rank-area">
+                        <span class="rank ${rankBadgeClass}">${String(d.rank).padStart(2, '0')}</span>
+                        ${shiftHtml}
+                      </div>
+                      <div class="scoreboard-dept-area">
+                        <div class="scoreboard-dept-top">
+                          <div>
+                            <div class="scoreboard-dept-name">${esc(d.name)}</div>
+                            <div class="scoreboard-dept-code">${esc(d.code)}</div>
+                          </div>
+                          <div class="scoreboard-mobile-pts">
+                            <strong data-anim-dept="${esc(d.code)}" data-anim-score="${d.totalPoints}">${d.totalPoints}</strong>
+                            <span>PTS</span>
+                          </div>
+                        </div>
+                        <div class="dept-progress-track arena-progress-track ${pct === 0 ? 'is-empty' : ''}">
+                          <div class="dept-progress-fill" style="width:${pct}%"></div>
+                        </div>
+                        <button type="button" class="button-text dept-details-btn" data-toggle-dept="${esc(d.code)}">${expanded ? '▾ Hide details' : `▸ Details (${contribs.length})`}</button>
+                      </div>
+                      <div class="scoreboard-metric-cell" data-label="Individual">${d.individualPoints}</div>
+                      <div class="scoreboard-metric-cell" data-label="Group">${d.groupPoints}</div>
+                      <div class="scoreboard-metric-cell scoreboard-podium-cell" data-label="1st / 2nd / 3rd">${d.first} / ${d.second} / ${d.third}</div>
+                      <div class="scoreboard-pts-area">
+                        <strong class="scoreboard-total-num ${changed ? 'live-score-pop' : ''}" data-anim-dept="${esc(d.code)}" data-anim-score="${d.totalPoints}">${d.totalPoints}</strong>
+                        <small>PTS</small>
+                      </div>
+                    </div>
+                    ${
+                      expanded
+                        ? `<div class="scoreboard-expand">
+                            <div class="scoreboard-expand-meta">
+                              <span>Individual: <strong>${d.individualPoints} pts</strong></span>
+                              <span>Group: <strong>${d.groupPoints} pts</strong></span>
+                              <span>1st / 2nd / 3rd: <strong>${d.first} / ${d.second} / ${d.third}</strong></span>
+                              <span>Placements: <strong>${d.placementsCount ?? contribs.length}</strong></span>
+                            </div>
+                            ${
+                              contribs.length
+                                ? `<div class="winner-pills">
+                                    ${contribs
+                                      .map(
+                                        (c) => `<span><b>${esc(c.label)}</b> · ${esc(c.eventName)} (${esc(c.eventType)}) — ${esc(c.winnerLabel)} · <b>+${c.points} pts</b></span>`
+                                      )
+                                      .join('')}
+                                  </div>`
+                                : '<p class="help-note" style="margin:6px 0 0">No published event placements recorded for this department yet.</p>'
+                            }
+                          </div>`
+                        : ''
+                    }
+                  </div>`;
+                })
+                .join('')
+            : '<div class="empty-state">No departments configured yet.</div>'
+        }
+      </div>
     </div>
   </div>`;
 }
@@ -2679,13 +2791,6 @@ function updateScrollParallax() {
     const progress = Math.max(-0.5, Math.min(1, -heroRect.top / Math.max(1, heroRect.height)));
     hero.style.setProperty('--hero-scroll-y', `${(progress * 26).toFixed(1)}px`);
   }
-  const split = app.querySelector('.split-section');
-  if (split) {
-    const rect = split.getBoundingClientRect();
-    const vh = window.innerHeight || 800;
-    const progress = Math.max(-1, Math.min(1, (vh * 0.5 - (rect.top + rect.height * 0.5)) / vh));
-    split.style.setProperty('--split-scroll-y', `${(progress * 28).toFixed(1)}px`);
-  }
   document.documentElement.style.setProperty('--page-scroll', String(Math.round(scrollY)));
 }
 
@@ -2710,7 +2815,7 @@ function bindCardEffects(rootEl, { resetObserver = false } = {}) {
     revealObserver = null;
   }
   const targets = rootEl.querySelectorAll(
-    '.hero-copy,.hero-art,.section-head,.event-card,.split-inner>div,.split-heritage-backdrop,.page-title,.detail-main,.detail-side,.result-card,.panel,.stat-card,.login-card,.table-wrap'
+    '.hero-copy,.hero-art,.section-head,.event-card,.split-inner>div,.scoreboard-row,.page-title,.detail-main,.detail-side,.result-card,.panel,.stat-card,.login-card,.table-wrap'
   );
   const footer = document.querySelector('footer.footer');
   const allTargets = footer && rootEl === app ? [...targets, footer] : [...targets];
@@ -2720,7 +2825,12 @@ function bindCardEffects(rootEl, { resetObserver = false } = {}) {
     el.classList.add('reveal');
     if (el.classList.contains('event-card') || el.classList.contains('result-card')) {
       const siblingIdx = el.parentElement ? [...el.parentElement.children].indexOf(el) : i;
-      el.style.setProperty('--stagger', `${Math.min(6, Math.max(0, siblingIdx % 6)) * 75}ms`);
+      el.style.setProperty('--stagger', `${Math.min(6, Math.max(0, siblingIdx % 6)) * 65}ms`);
+    } else if (el.classList.contains('scoreboard-row')) {
+      const item = el.parentElement;
+      const list = item?.parentElement;
+      const siblingIdx = list ? [...list.children].indexOf(item) : i;
+      el.style.setProperty('--stagger', `${Math.min(8, Math.max(0, siblingIdx % 8)) * 55}ms`);
     } else if (i % 4) {
       el.classList.add(`reveal-delay-${i % 4}`);
     }
@@ -4710,6 +4820,15 @@ document.addEventListener('submit', async (e) => {
 });
 
 document.addEventListener('keydown', (e) => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.closest?.('[data-toggle-dept-row]')) {
+    if (e.target.closest('button, a, input, select')) return;
+    e.preventDefault();
+    const code = e.target.closest('[data-toggle-dept-row]').dataset.toggleDeptRow;
+    if (state.expandedDeptCodes.has(code)) state.expandedDeptCodes.delete(code);
+    else state.expandedDeptCodes.add(code);
+    render();
+    return;
+  }
   if (e.key === 'Escape') {
     if (state.live.drawerOpen) {
       state.live.drawerOpen = false;
